@@ -1168,14 +1168,55 @@ public class Form1 : Form
 
         int processId = processesByName[0].Id;
         offsets offsets2 = Offsets[Version_combobox.SelectedIndex];
+
+        // Get the module base address for diagnostic purposes
+        long moduleBase = GetModuleBaseAddress(processesByName[0]);
+        if (moduleBase == 0)
+        {
+            MessageBox.Show("Failed to get module base address.\n\nThis editor needs Administrator privileges.", "Npcgen Editor", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return null;
+        }
+
         long baseAddress = 0;
 
         for (int i = 0; i < 3; i++)
         {
-            long nextAddress = ReadMemory(processId, baseAddress + offsets2.baseChain[i]);
+            long targetAddress;
+
+            if (i == 0)
+            {
+                // First offset is an absolute address or module-relative
+                // Determine based on the size of the offset
+                if (offsets2.baseChain[i] > 0x10000000) // If > 256MB, it's likely absolute
+                {
+                    targetAddress = offsets2.baseChain[i];
+                }
+                else
+                {
+                    targetAddress = moduleBase + offsets2.baseChain[i];
+                }
+            }
+            else
+            {
+                // Subsequent offsets are relative to the previous pointer value
+                targetAddress = baseAddress + offsets2.baseChain[i];
+            }
+
+            long nextAddress = ReadMemory(processId, targetAddress);
             if (nextAddress == 0)
             {
-                MessageBox.Show("Failed to read memory chain.", "Npcgen Editor", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                string errorMsg = $"Failed to read memory chain at step {i + 1}.\n" +
+                                $"Module Base: 0x{moduleBase:X}\n" +
+                                $"Previous Address: 0x{baseAddress:X}\n" +
+                                $"Offset: 0x{offsets2.baseChain[i]:X}\n" +
+                                $"Target: 0x{targetAddress:X}\n" +
+                                $"Read Result: 0x{nextAddress:X}\n\n" +
+                                $"Troubleshooting:\n" +
+                                $"1. Make sure you selected the correct game version\n" +
+                                $"2. Verify the game is running and in-world\n" +
+                                $"3. Run this editor as Administrator\n" +
+                                $"4. The offsets might be outdated for this game build";
+                MessageBox.Show(errorMsg, "Npcgen Editor", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return null;
             }
             baseAddress = nextAddress;
@@ -1189,6 +1230,51 @@ public class Form1 : Form
         float dirZ = ReadFloatMemory(processId, baseAddress + offsets2.dirZ);
 
         return new ClassPosition(posX, posY, posZ, dirX, dirY, dirZ);
+    }
+
+    private long GetModuleBaseAddress(Process process)
+    {
+        try
+        {
+            // Try to get the main module base address
+            if (process.MainModule != null)
+            {
+                return process.MainModule.BaseAddress.ToInt64();
+            }
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            // Access denied - need administrator privileges
+            MessageBox.Show(
+                "Unable to access game process memory.\n\n" +
+                "This editor needs Administrator privileges to read game memory.\n\n" +
+                "Please restart this application as Administrator:\n" +
+                "Right-click → Run as administrator",
+                "Npcgen Editor - Administrator Required",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            // If we can't access MainModule (e.g., due to permissions), try other modules
+            try
+            {
+                foreach (ProcessModule module in process.Modules)
+                {
+                    string moduleName = module.ModuleName.ToLower();
+                    if (moduleName.Contains("elementclient"))
+                    {
+                        return module.BaseAddress.ToInt64();
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore
+            }
+        }
+        return 0;
     }
 
     private long ReadMemory(int processId, long address)
@@ -1253,7 +1339,7 @@ public class Form1 : Form
     {
         int num = 256;
         Bitmap bm = null;
-        int num2 = LoadedMapConfigs.FindIndex((MapLoadedInformation z) => z.Name == MapName);
+        int num2 = LoadedMapConfigs.FindIndex((MapLoadedInformation z) => string.Equals(z.Name, MapName, StringComparison.OrdinalIgnoreCase));
         if (num2 != -1)
         {
             if (l.Count == 88)
@@ -1305,11 +1391,17 @@ public class Form1 : Form
         }
         else if (Language == 1)
         {
-            MessageBox.Show("Настройки карты не найдены в Maps.conf", "Npcgen Editor", MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
+            string availableMaps = LoadedMapConfigs.Count > 0 
+                ? $"\n\nДоступные карты: {string.Join(", ", LoadedMapConfigs.Select(m => m.Name))}" 
+                : "\n\nФайл Maps.conf пуст или не содержит записей.";
+            MessageBox.Show($"Настройки карты '{MapName}' не найдены в Maps.conf{availableMaps}", "Npcgen Editor", MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
         }
         else
         {
-            MessageBox.Show("Map options haven't been found in Maps.conf", "Npcgen Editor", MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
+            string availableMaps = LoadedMapConfigs.Count > 0 
+                ? $"\n\nAvailable maps: {string.Join(", ", LoadedMapConfigs.Select(m => m.Name))}" 
+                : "\n\nMaps.conf file is empty or contains no valid entries.";
+            MessageBox.Show($"Map options for '{MapName}' haven't been found in Maps.conf{availableMaps}", "Npcgen Editor", MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
         }
     }
 
@@ -2060,20 +2152,47 @@ public class Form1 : Form
         LoadedMapConfigs = new List<MapLoadedInformation>();
         if (File.Exists(Application.StartupPath + "\\Maps.conf"))
         {
-            StreamReader streamReader3 = new StreamReader(Application.StartupPath + "\\Maps.conf");
-            do
+            try
             {
-                string[] array6 = streamReader3.ReadLine().Split(new string[1] { "->" }, StringSplitOptions.None);
-                MapLoadedInformation mapLoadedInformation = new MapLoadedInformation
+                using (StreamReader streamReader3 = new StreamReader(Application.StartupPath + "\\Maps.conf"))
                 {
-                    Name = array6[0]
-                };
-                string[] array7 = array6[1].Split(new string[1] { "," }, StringSplitOptions.RemoveEmptyEntries);
-                int.TryParse(array7[0], out mapLoadedInformation.Width);
-                int.TryParse(array7[1], out mapLoadedInformation.Height);
-                LoadedMapConfigs.Add(mapLoadedInformation);
+                    while (!streamReader3.EndOfStream)
+                    {
+                        string line = streamReader3.ReadLine();
+                        if (string.IsNullOrWhiteSpace(line))
+                        {
+                            continue;
+                        }
+                        string[] array6 = line.Split(new string[1] { "->" }, StringSplitOptions.None);
+                        if (array6.Length < 2)
+                        {
+                            continue;
+                        }
+                        MapLoadedInformation mapLoadedInformation = new MapLoadedInformation
+                        {
+                            Name = array6[0]
+                        };
+                        string[] array7 = array6[1].Split(new string[1] { "," }, StringSplitOptions.RemoveEmptyEntries);
+                        if (array7.Length >= 2)
+                        {
+                            int.TryParse(array7[0], out mapLoadedInformation.Width);
+                            int.TryParse(array7[1], out mapLoadedInformation.Height);
+                            LoadedMapConfigs.Add(mapLoadedInformation);
+                        }
+                    }
+                }
             }
-            while (!streamReader3.EndOfStream);
+            catch (Exception ex)
+            {
+                if (Language == 1)
+                {
+                    MessageBox.Show($"Ошибка при загрузке Maps.conf: {ex.Message}", "Npcgen Editor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                else
+                {
+                    MessageBox.Show($"Error loading Maps.conf: {ex.Message}", "Npcgen Editor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
         }
     }
 

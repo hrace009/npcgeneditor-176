@@ -21,6 +21,10 @@
     <EmbeddedResource Include="LBLIBRARY.Small.ico" LogicalName="LBLIBRARY.Small.ico" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net45" Version="1.0.3">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
     <PackageReference Include="zlib.net" Version="1.0.4" />
   </ItemGroup>
   <ItemGroup>

@@ -1,0 +1,22 @@
+# Maps Configuration File
+# Format: MapName->Width,Height
+# 
+# This file contains configuration for map dimensions used by the Npcgen Editor.
+# Each line should follow the format: MapName->Width,Height
+# Where MapName is the name of the map, Width and Height are the dimensions in pixels.
+#
+# Example entries:
+# world->16384,16384
+# instance01->2048,2048
+# a01->4096,4096
+# 
+# Common map sizes:
+# - Small maps: 2048x2048
+# - Medium maps: 4096x4096
+# - Large maps: 8192x8192
+# - World map: 16384x16384
+#
+# Note: Lines starting with # are comments and will be ignored.
+# Empty lines will also be ignored.
+
+world->16384,16384

@@ -14,6 +14,8 @@ public class ShowLocationWindow : Form
 
 	private Bitmap MapImage;
 
+	private Bitmap _arrowImage;
+
 	private IContainer components = null;
 
 	private ImageBox pictureBox1;
@@ -28,6 +30,7 @@ public class ShowLocationWindow : Form
 		InitializeComponent();
 		MapImage = fff;
 		pictureBox1.Image = fff;
+		LoadArrowImage();
 	}
 
 	public void GetCoordinates(List<PointF> ls)
@@ -43,13 +46,40 @@ public class ShowLocationWindow : Form
 		{
 			float num2 = l.X / (float)num + (float)(pictureBox1.Image.Width / 2) - 10f;
 			float num3 = Math.Abs(l.Y / (float)num - (float)(pictureBox1.Image.Height / 2)) - 8f;
-			if (num2 <= (float)pictureBox1.Image.Width && num3 <= (float)pictureBox1.Image.Height)
+			if (num2 <= (float)pictureBox1.Image.Width && num3 <= (float)pictureBox1.Image.Height && _arrowImage != null)
 			{
-				graphics.DrawImage(Resources.arrow, num2, num3);
+				graphics.DrawImage(_arrowImage, num2, num3);
 			}
 		}
 		pictureBox1.ScrollTo(Convert.ToInt32(ls[ls.Count - 1].X + (float)(pictureBox1.Image.Width / 2)) - pictureBox1.DisplayRectangle.Width / 2, Convert.ToInt32(Math.Abs(ls[ls.Count - 1].Y - (float)(pictureBox1.Image.Height / 2))) - pictureBox1.DisplayRectangle.Height / 2);
 		pictureBox1.Refresh();
+	}
+
+	private void LoadArrowImage()
+	{
+		try
+		{
+			// Try to load from Resources folder first
+			string resourcesPath = System.IO.Path.Combine(Application.StartupPath, "Resources", "arrow.png");
+			if (System.IO.File.Exists(resourcesPath))
+			{
+				_arrowImage = new Bitmap(resourcesPath);
+			}
+			else
+			{
+				// Fallback to embedded resource if it exists
+				_arrowImage = Resources.arrow;
+			}
+		}
+		catch
+		{
+			// If all fails, create a simple red circle as marker
+			_arrowImage = new Bitmap(20, 20);
+			using (Graphics g = Graphics.FromImage(_arrowImage))
+			{
+				g.FillEllipse(Brushes.Red, 0, 0, 20, 20);
+			}
+		}
 	}
 
 	public void SetPicture(Bitmap bmz)
